@@ -145,6 +145,57 @@ through Postfix's `sendmail` despite the sandboxing (which implies NoNewPrivileg
 Check it: `curl -s http://<listen>/health` → `{"status":"ok","ldap":"ok",...}`,
 logs: `journalctl -u ldap-admin-api -f`.
 
+### What the installation changes on the server
+
+| Change | Before | After |
+|---|---|---|
+| `/usr/local/bin/ldap-admin-tool` | previous build | new build; previous one kept as `ldap-admin-tool.bak` |
+| Group `ldapadmin` | — | created (system group) |
+| User `ldap-admin-api` | — | created (system user, no shell, no home); runs the API |
+| `<your-admin-user>` | — | added to `ldapadmin` (log out/in to use the CLI) |
+| `/etc/ldap/admin_pass` | e.g. `root:root 644` (world-readable) | `root:ldapadmin 640` |
+| `/etc/ldap-admin-tool/config.yaml` | — | created, `root:ldapadmin 640`, holds the API key |
+| `~<your-admin-user>/.ldap-admin-tool/config.yaml` | per-user config | removed (`/etc` config takes precedence) |
+| `/etc/systemd/system/ldap-admin-api.service` | — | installed, enabled at boot, started |
+| ufw | — | `allow from <client-ip> to any port 8080`, `deny 8080/tcp` |
+
+Nothing else is touched: slapd, its configuration, the directory data and the
+TLS certificates are unchanged.
+
+### Rolling back
+
+Undo the installation in reverse order (as root). Each step is independent, so you
+can stop after the first two if you only want the API gone.
+
+```bash
+# 1. Stop and remove the API service
+systemctl disable --now ldap-admin-api
+rm /etc/systemd/system/ldap-admin-api.service
+systemctl daemon-reload
+
+# 2. Restore the previous binary
+mv /usr/local/bin/ldap-admin-tool.bak /usr/local/bin/ldap-admin-tool
+
+# 3. Remove the firewall rules
+ufw delete allow from <client-ip> to any port 8080 proto tcp
+ufw delete deny 8080/tcp
+
+# 4. Remove the API config (contains the API key)
+rm -r /etc/ldap-admin-tool
+
+# 5. Permissions on the admin password: put back what you had before.
+#    Keeping 640 + group ldapadmin is recommended; to revert fully:
+#    chgrp root /etc/ldap/admin_pass && chmod 644 /etc/ldap/admin_pass
+
+# 6. Remove the service account and group (after step 5 if you reverted it)
+gpasswd -d <your-admin-user> ldapadmin
+userdel ldap-admin-api
+groupdel ldapadmin
+```
+
+Any client using the API (e.g. a web admin panel) stops working after step 1;
+remove or rotate its API key as well.
+
 ## Architecture
 
 ```
