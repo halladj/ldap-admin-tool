@@ -17,11 +17,14 @@ type Config struct {
 	AdminDN       string `mapstructure:"admin_dn"`
 	AdminPassFile string `mapstructure:"admin_pass_file"`
 	SenderEmail   string `mapstructure:"sender_email"`
-	DefaultShell  string `mapstructure:"default_shell"`
-	DefaultGID    int    `mapstructure:"default_gid"`
-	MinUIDNumber  int    `mapstructure:"min_uid_number"`
-	MinGIDNumber  int    `mapstructure:"min_gid_number"`
-	APIKey        string `mapstructure:"api_key"`
+	// SupportEmail is shown in the welcome email and credentials PDF as the
+	// contact for help (omitted when empty).
+	SupportEmail string `mapstructure:"support_email"`
+	DefaultShell string `mapstructure:"default_shell"`
+	DefaultGID   int    `mapstructure:"default_gid"`
+	MinUIDNumber int    `mapstructure:"min_uid_number"`
+	MinGIDNumber int    `mapstructure:"min_gid_number"`
+	APIKey       string `mapstructure:"api_key"`
 	// Listen is the address the API server binds to (host:port).
 	Listen string `mapstructure:"listen"`
 	// EnableSwagger exposes the Swagger UI at /swagger (off by default in production).
@@ -30,14 +33,15 @@ type Config struct {
 
 // Build-time injectable defaults (override with -ldflags "-X github.com/halladj/ldap-admin-tool/internal/config.DefaultLDAPServer=...")
 var (
-	DefaultLDAPServer   = "ldaps://ldap.your-domain.org"
-	DefaultBaseDN       = "dc=your-domain,dc=org"
-	DefaultPeopleOU     = "ou=People,dc=your-domain,dc=org"
-	DefaultGroupOU      = "ou=group,dc=your-domain,dc=org"
-	DefaultAdminDN      = "cn=admin,dc=your-domain,dc=org"
+	DefaultLDAPServer    = "ldaps://ldap.your-domain.org"
+	DefaultBaseDN        = "dc=your-domain,dc=org"
+	DefaultPeopleOU      = "ou=People,dc=your-domain,dc=org"
+	DefaultGroupOU       = "ou=group,dc=your-domain,dc=org"
+	DefaultAdminDN       = "cn=admin,dc=your-domain,dc=org"
 	DefaultAdminPassFile = "/etc/ldap/admin_pass"
-	DefaultSenderEmail  = "noreply@your-domain.org"
-	DefaultShell        = "/bin/bash"
+	DefaultSenderEmail   = "noreply@your-domain.org"
+	DefaultSupportEmail  = ""
+	DefaultShell         = "/bin/bash"
 )
 
 func Load() (*Config, error) {
@@ -57,6 +61,7 @@ func Load() (*Config, error) {
 	viper.SetDefault("admin_dn", DefaultAdminDN)
 	viper.SetDefault("admin_pass_file", DefaultAdminPassFile)
 	viper.SetDefault("sender_email", DefaultSenderEmail)
+	viper.SetDefault("support_email", DefaultSupportEmail)
 	viper.SetDefault("default_shell", DefaultShell)
 	viper.SetDefault("default_gid", 10008)
 	viper.SetDefault("min_uid_number", 10000)

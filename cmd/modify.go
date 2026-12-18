@@ -29,11 +29,11 @@ var modifyPasswordCmd = &cobra.Command{
 }
 
 var modifyEmailCmd = &cobra.Command{
-	Use:   "email <email>",
-	Short: "Change a user's email",
-	Args:  cobra.ExactArgs(1),
+	Use:     "email <email>",
+	Short:   "Change a user's email",
+	Args:    cobra.ExactArgs(1),
 	Example: `  ldap-admin-tool user modify email --uid ftotti new@your-domain.org`,
-	RunE: runModifyEmail,
+	RunE:    runModifyEmail,
 }
 
 var modifyAddGroupCmd = &cobra.Command{

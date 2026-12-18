@@ -258,7 +258,8 @@ CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-s -w \
   -X $PKG.DefaultPeopleOU=ou=People,dc=example,dc=org \
   -X $PKG.DefaultGroupOU=ou=group,dc=example,dc=org \
   -X $PKG.DefaultAdminDN=cn=admin,dc=example,dc=org \
-  -X $PKG.DefaultSenderEmail=noreply@example.org" -o ldap-admin-tool .
+  -X $PKG.DefaultSenderEmail=noreply@example.org \\
+  -X $PKG.DefaultSupportEmail=support@example.org" -o ldap-admin-tool .
 ```
 
 ## Troubleshooting

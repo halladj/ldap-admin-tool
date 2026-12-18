@@ -20,6 +20,8 @@ type WelcomeEmail struct {
 	LastName  string
 	UID       string
 	PDF       []byte
+	// Support is the help contact address; the line is omitted when empty.
+	Support string
 }
 
 // SendWelcome sends a welcome email with LDAP credentials and PDF attachment.
@@ -33,6 +35,13 @@ func SendWelcome(e WelcomeEmail) error {
 		return fmt.Errorf("invalid sender address: %w", err)
 	}
 	domain := e.From[strings.LastIndex(e.From, "@")+1:]
+	help := ""
+	if e.Support != "" {
+		if err := validate.Email(e.Support); err != nil {
+			return fmt.Errorf("invalid support address: %w", err)
+		}
+		help = "\nFor any help or questions, contact " + e.Support + ".\n"
+	}
 	body := fmt.Sprintf(`Hello %s %s,
 
 Your LDAP account on %s has been created.
@@ -42,12 +51,12 @@ Your credentials are attached as a PDF document. Please keep them safe.
 Username: %s
 
 Please change your password after your first login.
-
+%s
 --
 %s Admin Team
 
 This is an automatically generated email, please do not reply.
-`, e.FirstName, e.LastName, domain, e.UID, domain)
+`, e.FirstName, e.LastName, domain, e.UID, help, domain)
 
 	var msg bytes.Buffer
 	mw := multipart.NewWriter(&msg)

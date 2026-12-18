@@ -12,6 +12,7 @@ group_ou: "ou=group,dc=your-domain,dc=org"
 admin_dn: "cn=admin,dc=your-domain,dc=org"
 admin_pass_file: "/etc/ldap/admin_pass"   # chmod 640, group ldapadmin
 sender_email: "noreply@your-domain.org"
+support_email: "support@your-domain.org"  # help contact shown in the welcome email and PDF (optional)
 default_shell: "/bin/bash"
 default_gid: 10008
 

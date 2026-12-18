@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/jung-kurt/gofpdf"
 	"github.com/halladj/ldap-admin-tool/internal/config"
 	"github.com/halladj/ldap-admin-tool/internal/types"
+	"github.com/jung-kurt/gofpdf"
 )
 
 //go:embed assets/logo.png
@@ -51,7 +51,6 @@ func Generate(cfg *config.Config, user types.User) ([]byte, error) {
 		{"Email", user.Email},
 		{"Password", user.Password},
 		{"Services Portal", "services.misc-lab.org"},
-		{"Base DN", cfg.BaseDN},
 	}
 
 	for _, f := range fields {
@@ -72,6 +71,13 @@ func Generate(cfg *config.Config, user types.User) ([]byte, error) {
 		for _, g := range user.Groups {
 			pdf.CellFormat(0, 8, "  - "+g, "", 1, "L", false, 0, "")
 		}
+	}
+
+	// Help contact
+	if cfg.SupportEmail != "" {
+		pdf.Ln(10)
+		pdf.SetFont("Helvetica", "", 11)
+		pdf.CellFormat(0, 8, "For any help or questions, contact "+cfg.SupportEmail+".", "", 1, "L", false, 0, "")
 	}
 
 	// Footer

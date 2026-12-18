@@ -174,6 +174,7 @@ func runUserCreate(cmd *cobra.Command, args []string) error {
 				LastName:  lastName,
 				UID:       uid,
 				PDF:       pdfBytes,
+				Support:   cfg.SupportEmail,
 			}); err != nil {
 				return fmt.Errorf("failed to send email: %w", err)
 			}

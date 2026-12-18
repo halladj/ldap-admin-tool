@@ -178,6 +178,7 @@ func (s *Server) createUser(c *gin.Context) {
 				LastName:  req.LastName,
 				UID:       req.UID,
 				PDF:       pdfBytes,
+				Support:   s.cfg.SupportEmail,
 			}); err != nil {
 				s.log.Error("failed to send welcome email", "uid", req.UID, "err", err)
 			} else {
