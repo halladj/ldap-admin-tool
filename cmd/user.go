@@ -13,6 +13,7 @@ import (
 	"github.com/halladj/ldap-admin-tool/internal/password"
 	"github.com/halladj/ldap-admin-tool/internal/pdf"
 	"github.com/halladj/ldap-admin-tool/internal/types"
+	"github.com/halladj/ldap-admin-tool/internal/validate"
 )
 
 var (
@@ -38,20 +39,46 @@ var userCreateCmd = &cobra.Command{
 	Short: "Create a new LDAP user account",
 	Example: `  ldap-admin-tool user create --first "John" --last "Doe" --email jdoe@example.com
   ldap-admin-tool user create --first "John" --last "Doe" --email jdoe@example.com --groups printing-a,admins-cups
-  ldap-admin-tool user create --first "John" --last "Doe" --uid hhalladj --email jdoe@example.com --password "MyP@ss123!" --no-email`,
+  ldap-admin-tool user create --first "John" --last "Doe" --uid jdoe --email jdoe@example.com --password "MyP@ss123!" --no-email`,
 	RunE: runUserCreate,
 }
 
 func init() {
-	userCreateCmd.Flags().StringVar(&firstName, "first", "", "First name (required)")
-	userCreateCmd.Flags().StringVar(&lastName, "last", "", "Last name (required)")
-	userCreateCmd.Flags().StringVar(&uid, "uid", "", "Username / uid (default: first letter of first name + last name)")
-	userCreateCmd.Flags().StringVar(&email, "email", "", "Email address (required)")
-	userCreateCmd.Flags().StringVar(&pass, "password", "", "Password (auto-generated if not provided)")
-	userCreateCmd.Flags().StringVar(&groups, "groups", "", "Comma-separated group names (e.g. printing-a,admins-cups)")
-	userCreateCmd.Flags().IntVar(&gid, "gid", 0, "Primary group ID (default: from config)")
-	userCreateCmd.Flags().BoolVar(&noEmail, "no-email", false, "Skip sending welcome email")
-	userCreateCmd.Flags().BoolVar(&noPDF, "no-pdf", false, "Skip PDF generation")
+	userCreateCmd.
+		Flags().
+		StringVar(&firstName, "first", "", "First name (required)")
+
+	userCreateCmd.
+		Flags().
+		StringVar(&lastName, "last", "", "Last name (required)")
+
+	userCreateCmd.
+		Flags().
+		StringVar(&uid, "uid", "", "Username / uid (default: first letter of first name + last name)")
+
+	userCreateCmd.
+		Flags().
+		StringVar(&email, "email", "", "Email address (required)")
+
+	userCreateCmd.
+		Flags().
+		StringVar(&pass, "password", "", "Password (auto-generated if not provided)")
+
+	userCreateCmd.
+		Flags().
+		StringVar(&groups, "groups", "", "Comma-separated group names (e.g. printing-a,admins-cups)")
+
+	userCreateCmd.
+		Flags().
+		IntVar(&gid, "gid", 0, "Primary group ID (default: from config)")
+
+	userCreateCmd.
+		Flags().
+		BoolVar(&noEmail, "no-email", false, "Skip sending welcome email")
+
+	userCreateCmd.
+		Flags().
+		BoolVar(&noPDF, "no-pdf", false, "Skip PDF generation")
 
 	userCreateCmd.MarkFlagRequired("first")
 	userCreateCmd.MarkFlagRequired("last")
@@ -72,14 +99,24 @@ func runUserCreate(cmd *cobra.Command, args []string) error {
 
 		// Generate uid if not provided: first letter of first name + last name
 		if uid == "" {
-			uid = strings.ToLower(string(firstName[0]) + lastName)
+			uid = validate.DefaultUID(firstName, lastName)
+		}
+		for _, err := range []error{
+			validate.PersonName("--first", firstName),
+			validate.PersonName("--last", lastName),
+			validate.Email(email),
+			validate.UID(uid),
+		} {
+			if err != nil {
+				return err
+			}
 		}
 
 		// Generate password if not provided
 		userPass := pass
 		if userPass == "" {
 			var err error
-			userPass, err = password.Generate(12)
+			userPass, err = password.Generate(16)
 			if err != nil {
 				return fmt.Errorf("failed to generate password: %w", err)
 			}

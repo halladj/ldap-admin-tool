@@ -69,10 +69,19 @@ definitions:
     properties:
       email_sent:
         type: boolean
+      group_errors:
+        description: GroupErrors lists groups the user could not be added to (the
+          user itself was created).
+        items:
+          type: string
+        type: array
       groups:
         items:
           type: string
         type: array
+      password:
+        description: Password is returned only when it was auto-generated.
+        type: string
       uid:
         type: string
       uid_number:
@@ -89,6 +98,8 @@ definitions:
       uids:
         items:
           type: string
+        maxItems: 200
+        minItems: 1
         type: array
     required:
     - uids
@@ -98,6 +109,8 @@ definitions:
       groups:
         items:
           type: string
+        maxItems: 50
+        minItems: 1
         type: array
     required:
     - groups

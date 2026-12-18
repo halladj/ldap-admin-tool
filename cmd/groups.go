@@ -28,11 +28,11 @@ var groupsCreateCmd = &cobra.Command{
 }
 
 var groupsRemoveCmd = &cobra.Command{
-	Use:   "remove <name>",
-	Short: "Remove an LDAP group",
-	Args:  cobra.ExactArgs(1),
+	Use:     "remove <name>",
+	Short:   "Remove an LDAP group",
+	Args:    cobra.ExactArgs(1),
 	Example: `  ldap-admin-tool groups remove printing-c`,
-	RunE: runGroupsRemove,
+	RunE:    runGroupsRemove,
 }
 
 var groupsAddUsersCmd = &cobra.Command{

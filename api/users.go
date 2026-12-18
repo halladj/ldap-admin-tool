@@ -1,7 +1,9 @@
 package api
 
 import (
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 
@@ -10,6 +12,7 @@ import (
 	"github.com/halladj/ldap-admin-tool/internal/password"
 	"github.com/halladj/ldap-admin-tool/internal/pdf"
 	"github.com/halladj/ldap-admin-tool/internal/types"
+	"github.com/halladj/ldap-admin-tool/internal/validate"
 )
 
 // listUsers godoc
@@ -24,14 +27,14 @@ import (
 func (s *Server) listUsers(c *gin.Context) {
 	client, err := s.newClient()
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: err.Error()})
+		s.fail(c, err)
 		return
 	}
 	defer client.Close()
 
 	users, err := client.ListUsers()
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: err.Error()})
+		s.fail(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, users)
@@ -52,14 +55,14 @@ func (s *Server) getUser(c *gin.Context) {
 	uid := c.Param("uid")
 	client, err := s.newClient()
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: err.Error()})
+		s.fail(c, err)
 		return
 	}
 	defer client.Close()
 
 	user, err := client.QueryUser(uid)
 	if err != nil {
-		c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		s.fail(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, user)
@@ -80,20 +83,37 @@ func (s *Server) getUser(c *gin.Context) {
 func (s *Server) createUser(c *gin.Context) {
 	var req CreateUserRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
+		s.badRequest(c, err)
 		return
 	}
 
+	req.FirstName = strings.TrimSpace(req.FirstName)
+	req.LastName = strings.TrimSpace(req.LastName)
+	req.Email = strings.TrimSpace(req.Email)
 	if req.UID == "" {
-		req.UID = strings.ToLower(string(req.FirstName[0]) + req.LastName)
+		req.UID = validate.DefaultUID(req.FirstName, req.LastName)
 	}
-	if req.Password == "" {
+	if err := firstErr(
+		validate.PersonName("first_name", req.FirstName),
+		validate.PersonName("last_name", req.LastName),
+		validate.Email(req.Email),
+		validate.UID(req.UID),
+		validateGroups(req.Groups),
+	); err != nil {
+		s.badRequest(c, err)
+		return
+	}
+	generated := req.Password == ""
+	if generated {
 		var err error
-		req.Password, err = password.Generate(12)
+		req.Password, err = password.Generate(16)
 		if err != nil {
-			c.JSON(http.StatusInternalServerError, ErrorResponse{Error: fmt.Sprintf("failed to generate password: %v", err)})
+			s.fail(c, fmt.Errorf("failed to generate password: %w", err))
 			return
 		}
+	} else if err := validate.Password(req.Password); err != nil {
+		s.badRequest(c, err)
+		return
 	}
 	if req.GID == 0 {
 		req.GID = s.cfg.DefaultGID
@@ -101,14 +121,14 @@ func (s *Server) createUser(c *gin.Context) {
 
 	client, err := s.newClient()
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: err.Error()})
+		s.fail(c, err)
 		return
 	}
 	defer client.Close()
 
 	uidNumber, err := client.GetNextUIDNumber()
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: err.Error()})
+		s.fail(c, err)
 		return
 	}
 
@@ -122,24 +142,35 @@ func (s *Server) createUser(c *gin.Context) {
 	}
 
 	if _, err := client.CreateUser(user, uidNumber); err != nil {
-		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: err.Error()})
+		s.fail(c, err)
 		return
 	}
-
-	for _, g := range req.Groups {
-		_ = client.AddToGroup(req.UID, g)
-	}
-	user.Groups = req.Groups
 
 	resp := CreateUserResponse{
 		UID:       req.UID,
 		UIDNumber: uidNumber,
-		Groups:    req.Groups,
 	}
+	if generated {
+		// Return the generated password so the admin can hand it over if no email is sent.
+		resp.Password = req.Password
+	}
+
+	for _, g := range req.Groups {
+		if err := client.AddToGroup(req.UID, g); err != nil {
+			s.log.Warn("failed to add new user to group", "uid", req.UID, "group", g, "err", err,
+				"request_id", c.GetString("request_id"))
+			resp.GroupErrors = append(resp.GroupErrors, fmt.Sprintf("%s: %s", g, publicMessage(err)))
+			continue
+		}
+		resp.Groups = append(resp.Groups, g)
+	}
+	user.Groups = resp.Groups
 
 	if req.SendPDF || req.SendEmail {
 		pdfBytes, err := pdf.Generate(s.cfg, user)
-		if err == nil && req.SendEmail {
+		if err != nil {
+			s.log.Error("failed to generate credentials PDF", "uid", req.UID, "err", err)
+		} else if req.SendEmail {
 			if err := mail.SendWelcome(mail.WelcomeEmail{
 				From:      s.cfg.SenderEmail,
 				To:        req.Email,
@@ -147,12 +178,15 @@ func (s *Server) createUser(c *gin.Context) {
 				LastName:  req.LastName,
 				UID:       req.UID,
 				PDF:       pdfBytes,
-			}); err == nil {
+			}); err != nil {
+				s.log.Error("failed to send welcome email", "uid", req.UID, "err", err)
+			} else {
 				resp.EmailSent = true
 			}
 		}
 	}
 
+	s.log.Info("user created", "uid", req.UID, "uid_number", uidNumber, "request_id", c.GetString("request_id"))
 	c.JSON(http.StatusCreated, resp)
 }
 
@@ -171,13 +205,13 @@ func (s *Server) deleteUser(c *gin.Context) {
 	uid := c.Param("uid")
 	client, err := s.newClient()
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: err.Error()})
+		s.fail(c, err)
 		return
 	}
 	defer client.Close()
 
 	if err := client.DeleteUser(uid); err != nil {
-		c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		s.fail(c, err)
 		return
 	}
 	c.Status(http.StatusNoContent)
@@ -199,27 +233,34 @@ func (s *Server) deleteUser(c *gin.Context) {
 func (s *Server) changePassword(c *gin.Context) {
 	uid := c.Param("uid")
 	var req ChangePasswordRequest
-	_ = c.ShouldBindJSON(&req)
+	// The body is optional (empty body = auto-generate), but a malformed one is an error.
+	if err := c.ShouldBindJSON(&req); err != nil && !errors.Is(err, io.EOF) {
+		s.badRequest(c, err)
+		return
+	}
 
 	newPass := req.Password
 	if newPass == "" {
 		var err error
-		newPass, err = password.Generate(12)
+		newPass, err = password.Generate(16)
 		if err != nil {
-			c.JSON(http.StatusInternalServerError, ErrorResponse{Error: err.Error()})
+			s.fail(c, err)
 			return
 		}
+	} else if err := validate.Password(newPass); err != nil {
+		s.badRequest(c, err)
+		return
 	}
 
 	client, err := s.newClient()
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: err.Error()})
+		s.fail(c, err)
 		return
 	}
 	defer client.Close()
 
 	if err := client.ChangePassword(uid, newPass); err != nil {
-		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: err.Error()})
+		s.fail(c, err)
 		return
 	}
 
@@ -247,19 +288,24 @@ func (s *Server) changeEmail(c *gin.Context) {
 	uid := c.Param("uid")
 	var req ChangeEmailRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
+		s.badRequest(c, err)
+		return
+	}
+	req.Email = strings.TrimSpace(req.Email)
+	if err := validate.Email(req.Email); err != nil {
+		s.badRequest(c, err)
 		return
 	}
 
 	client, err := s.newClient()
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: err.Error()})
+		s.fail(c, err)
 		return
 	}
 	defer client.Close()
 
 	if err := client.ChangeEmail(uid, req.Email); err != nil {
-		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: err.Error()})
+		s.fail(c, err)
 		return
 	}
 	c.Status(http.StatusNoContent)
@@ -282,20 +328,24 @@ func (s *Server) addUserToGroups(c *gin.Context) {
 	uid := c.Param("uid")
 	var req UserGroupsRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
+		s.badRequest(c, err)
+		return
+	}
+	if err := validateGroups(req.Groups); err != nil {
+		s.badRequest(c, err)
 		return
 	}
 
 	client, err := s.newClient()
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: err.Error()})
+		s.fail(c, err)
 		return
 	}
 	defer client.Close()
 
 	for _, g := range req.Groups {
 		if err := client.AddToGroup(uid, g); err != nil {
-			c.JSON(http.StatusInternalServerError, ErrorResponse{Error: err.Error()})
+			s.fail(c, err)
 			return
 		}
 	}
@@ -319,20 +369,24 @@ func (s *Server) removeUserFromGroups(c *gin.Context) {
 	uid := c.Param("uid")
 	var req UserGroupsRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
+		s.badRequest(c, err)
+		return
+	}
+	if err := validateGroups(req.Groups); err != nil {
+		s.badRequest(c, err)
 		return
 	}
 
 	client, err := s.newClient()
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: err.Error()})
+		s.fail(c, err)
 		return
 	}
 	defer client.Close()
 
 	for _, g := range req.Groups {
 		if err := client.RemoveFromGroup(uid, g); err != nil {
-			c.JSON(http.StatusInternalServerError, ErrorResponse{Error: err.Error()})
+			s.fail(c, err)
 			return
 		}
 	}

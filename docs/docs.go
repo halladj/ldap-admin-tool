@@ -770,11 +770,22 @@ const docTemplate = `{
                 "email_sent": {
                     "type": "boolean"
                 },
+                "group_errors": {
+                    "description": "GroupErrors lists groups the user could not be added to (the user itself was created).",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "groups": {
                     "type": "array",
                     "items": {
                         "type": "string"
                     }
+                },
+                "password": {
+                    "description": "Password is returned only when it was auto-generated.",
+                    "type": "string"
                 },
                 "uid": {
                     "type": "string"
@@ -801,6 +812,8 @@ const docTemplate = `{
             "properties": {
                 "uids": {
                     "type": "array",
+                    "maxItems": 200,
+                    "minItems": 1,
                     "items": {
                         "type": "string"
                     }
@@ -815,6 +828,8 @@ const docTemplate = `{
             "properties": {
                 "groups": {
                     "type": "array",
+                    "maxItems": 50,
+                    "minItems": 1,
                     "items": {
                         "type": "string"
                     }

@@ -7,6 +7,9 @@ import (
 	"mime/multipart"
 	"net/textproto"
 	"os/exec"
+	"strings"
+
+	"github.com/halladj/ldap-admin-tool/internal/validate"
 )
 
 // WelcomeEmail contains the information needed to send a welcome email with credentials.
@@ -21,9 +24,18 @@ type WelcomeEmail struct {
 
 // SendWelcome sends a welcome email with LDAP credentials and PDF attachment.
 func SendWelcome(e WelcomeEmail) error {
+	// Header values go straight into the message passed to `sendmail -t`:
+	// reject anything that could inject extra headers or recipients.
+	if err := validate.Email(e.To); err != nil {
+		return fmt.Errorf("refusing to send welcome email: %w", err)
+	}
+	if err := validate.Email(e.From); err != nil {
+		return fmt.Errorf("invalid sender address: %w", err)
+	}
+	domain := e.From[strings.LastIndex(e.From, "@")+1:]
 	body := fmt.Sprintf(`Hello %s %s,
 
-Your LDAP account on your-domain.org has been created.
+Your LDAP account on %s has been created.
 
 Your credentials are attached as a PDF document. Please keep them safe.
 
@@ -32,10 +44,10 @@ Username: %s
 Please change your password after your first login.
 
 --
-your-domain.org Admin Team
+%s Admin Team
 
 This is an automatically generated email, please do not reply.
-`, e.FirstName, e.LastName, e.UID)
+`, e.FirstName, e.LastName, domain, e.UID, domain)
 
 	var msg bytes.Buffer
 	mw := multipart.NewWriter(&msg)
@@ -43,7 +55,7 @@ This is an automatically generated email, please do not reply.
 	// Email headers
 	fmt.Fprintf(&msg, "From: %s\r\n", e.From)
 	fmt.Fprintf(&msg, "To: %s\r\n", e.To)
-	fmt.Fprintf(&msg, "Subject: Your your-domain.org LDAP Account Credentials\r\n")
+	fmt.Fprintf(&msg, "Subject: Your %s LDAP Account Credentials\r\n", domain)
 	fmt.Fprintf(&msg, "MIME-Version: 1.0\r\n")
 	fmt.Fprintf(&msg, "Content-Type: multipart/mixed; boundary=%s\r\n\r\n", mw.Boundary())
 

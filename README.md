@@ -94,6 +94,57 @@ ldap-admin-tool completion zsh > "${fpath[1]}/_ldap-admin-tool"
 ldap-admin-tool completion fish | source
 ```
 
+## Running the API in production
+
+`ldap-admin-tool serve` exposes the same operations as a REST API under `/api/v1`
+(authenticated with the `X-Api-Key` header) plus an unauthenticated `/health` endpoint.
+
+Security properties:
+
+- Every request needs the API key (constant-time comparison, min. 32 characters).
+- New uids/group names must be lowercase POSIX names; emails and names are validated.
+  Existing entries are looked up with a lenient check, and all DNs/filters are escaped.
+- Passwords are set through the LDAP Password Modify extended operation, so slapd
+  stores them hashed (`olcPasswordHash`) — never as cleartext `userPassword`.
+- Error responses never include LDAP internals; full errors go to the service log.
+- Swagger UI is disabled unless `enable_swagger: true`.
+- The API speaks plain HTTP: bind it to localhost, or to a LAN address with the
+  port firewalled to the client host(s) only.
+
+Install on the LDAP server (as root):
+
+```bash
+# 1. Binary
+install -m 755 ldap-admin-tool /usr/local/bin/ldap-admin-tool
+
+# 2. Service account; members of "ldapadmin" may read the admin password and config
+groupadd --system ldapadmin
+useradd --system --no-create-home --shell /usr/sbin/nologin --gid ldapadmin ldap-admin-api
+chgrp ldapadmin /etc/ldap/admin_pass && chmod 640 /etc/ldap/admin_pass
+usermod -aG ldapadmin <your-admin-user>      # to keep using the CLI
+
+# 3. Config (copy config.yaml.example, fill in values, set api_key).
+#    The default listen address is 127.0.0.1:8080. If another host calls the API,
+#    set listen to this server's LAN address, e.g. listen: "10.0.0.5:8080".
+install -d -m 750 -g ldapadmin /etc/ldap-admin-tool
+install -m 640 -g ldapadmin config.yaml /etc/ldap-admin-tool/config.yaml
+
+# 4. systemd
+install -m 644 deploy/ldap-admin-api.service /etc/systemd/system/
+systemctl daemon-reload && systemctl enable --now ldap-admin-api
+
+# 5. Firewall (when listening on a LAN address): only the client may connect
+ufw allow from <client-ip> to any port 8080 proto tcp
+ufw deny 8080/tcp
+ufw status verbose        # rules only apply if this says "Status: active"
+```
+
+The unit adds the service to the `postdrop` group so welcome emails can be queued
+through Postfix's `sendmail` despite the sandboxing (which implies NoNewPrivileges).
+
+Check it: `curl -s http://<listen>/health` → `{"status":"ok","ldap":"ok",...}`,
+logs: `journalctl -u ldap-admin-api -f`.
+
 ## Architecture
 
 ```
@@ -144,6 +195,19 @@ Cross-compile for Linux amd64:
 
 ```bash
 GOOS=linux GOARCH=amd64 go build -o ldap-admin-tool .
+```
+
+Defaults for your directory can be baked in at build time, so the CLI works without a config file:
+
+```bash
+PKG=github.com/halladj/ldap-admin-tool/internal/config
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-s -w \
+  -X $PKG.DefaultLDAPServer=ldaps://ldap01.example.org \
+  -X $PKG.DefaultBaseDN=dc=example,dc=org \
+  -X $PKG.DefaultPeopleOU=ou=People,dc=example,dc=org \
+  -X $PKG.DefaultGroupOU=ou=group,dc=example,dc=org \
+  -X $PKG.DefaultAdminDN=cn=admin,dc=example,dc=org \
+  -X $PKG.DefaultSenderEmail=noreply@example.org" -o ldap-admin-tool .
 ```
 
 ## Troubleshooting

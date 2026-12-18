@@ -18,7 +18,11 @@ type CreateUserResponse struct {
 	UID       string   `json:"uid"`
 	UIDNumber int      `json:"uid_number"`
 	Groups    []string `json:"groups,omitempty"`
-	EmailSent bool     `json:"email_sent"`
+	// GroupErrors lists groups the user could not be added to (the user itself was created).
+	GroupErrors []string `json:"group_errors,omitempty"`
+	// Password is returned only when it was auto-generated.
+	Password  string `json:"password,omitempty"`
+	EmailSent bool   `json:"email_sent"`
 }
 
 // ChangePasswordRequest is the request body for changing a user's password.
@@ -40,7 +44,7 @@ type ChangeEmailRequest struct {
 
 // UserGroupsRequest is the request body for adding/removing a user to/from groups.
 type UserGroupsRequest struct {
-	Groups []string `json:"groups" binding:"required"`
+	Groups []string `json:"groups" binding:"required,min=1,max=50"`
 }
 
 // CreateGroupRequest is the request body for creating a group.
@@ -51,7 +55,7 @@ type CreateGroupRequest struct {
 
 // GroupMembersRequest is the request body for adding/removing members from a group.
 type GroupMembersRequest struct {
-	UIDs []string `json:"uids" binding:"required"`
+	UIDs []string `json:"uids" binding:"required,min=1,max=200"`
 }
 
 // ErrorResponse is returned on any error.

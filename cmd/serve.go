@@ -2,6 +2,8 @@ package cmd
 
 import (
 	"fmt"
+	"net"
+	"strconv"
 
 	"github.com/halladj/ldap-admin-tool/api"
 	"github.com/halladj/ldap-admin-tool/internal/config"
@@ -9,7 +11,10 @@ import (
 	"github.com/spf13/cobra"
 )
 
-var servePort int
+var (
+	servePort   int
+	serveListen string
+)
 
 var serveCmd = &cobra.Command{
 	Use:   "serve",
@@ -19,7 +24,8 @@ var serveCmd = &cobra.Command{
 }
 
 func init() {
-	serveCmd.Flags().IntVarP(&servePort, "port", "p", 8080, "Port to listen on")
+	serveCmd.Flags().IntVarP(&servePort, "port", "p", 0, "Port to listen on (overrides the port of 'listen')")
+	serveCmd.Flags().StringVar(&serveListen, "listen", "", "Address to listen on, host:port (default from config 'listen', 127.0.0.1:8080)")
 	rootCmd.AddCommand(serveCmd)
 }
 
@@ -36,6 +42,21 @@ func runServe(_ *cobra.Command, _ []string) error {
 	if cfg.APIKey == "" {
 		return fmt.Errorf("api_key is not set — run 'ldap-admin-tool generate-apikey' and add it to config.yaml or set LDAP_ADMIN_TOOL_API_KEY")
 	}
+	if len(cfg.APIKey) < 32 {
+		return fmt.Errorf("api_key is too short (%d chars) — use 'ldap-admin-tool generate-apikey'", len(cfg.APIKey))
+	}
+
+	addr := cfg.Listen
+	if serveListen != "" {
+		addr = serveListen
+	}
+	if servePort != 0 {
+		host, _, err := net.SplitHostPort(addr)
+		if err != nil {
+			return fmt.Errorf("invalid listen address %q: %w", addr, err)
+		}
+		addr = net.JoinHostPort(host, strconv.Itoa(servePort))
+	}
 
 	// Validate LDAP connectivity before starting the server
 	client, err := ldapclient.NewClient(cfg, adminPass)
@@ -44,5 +65,5 @@ func runServe(_ *cobra.Command, _ []string) error {
 	}
 	client.Close()
 
-	return api.NewServer(cfg, adminPass).Start(servePort)
+	return api.NewServer(cfg, adminPass).Start(addr)
 }

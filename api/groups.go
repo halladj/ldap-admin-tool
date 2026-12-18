@@ -1,10 +1,12 @@
 package api
 
 import (
+	"fmt"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
 	"github.com/halladj/ldap-admin-tool/internal/types"
+	"github.com/halladj/ldap-admin-tool/internal/validate"
 )
 
 // listGroups godoc
@@ -19,14 +21,14 @@ import (
 func (s *Server) listGroups(c *gin.Context) {
 	client, err := s.newClient()
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: err.Error()})
+		s.fail(c, err)
 		return
 	}
 	defer client.Close()
 
 	groups, err := client.ListGroups()
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: err.Error()})
+		s.fail(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, groups)
@@ -47,14 +49,14 @@ func (s *Server) getGroup(c *gin.Context) {
 	name := c.Param("name")
 	client, err := s.newClient()
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: err.Error()})
+		s.fail(c, err)
 		return
 	}
 	defer client.Close()
 
 	group, err := client.QueryGroup(name)
 	if err != nil {
-		c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+		s.fail(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, group)
@@ -75,13 +77,21 @@ func (s *Server) getGroup(c *gin.Context) {
 func (s *Server) createGroup(c *gin.Context) {
 	var req CreateGroupRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
+		s.badRequest(c, err)
+		return
+	}
+	if err := validate.GroupName(req.Name); err != nil {
+		s.badRequest(c, err)
+		return
+	}
+	if req.GID < 0 {
+		s.badRequest(c, fmt.Errorf("gid must be positive"))
 		return
 	}
 
 	client, err := s.newClient()
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: err.Error()})
+		s.fail(c, err)
 		return
 	}
 	defer client.Close()
@@ -91,13 +101,13 @@ func (s *Server) createGroup(c *gin.Context) {
 		var err error
 		gid, err = client.GetNextGIDNumber()
 		if err != nil {
-			c.JSON(http.StatusInternalServerError, ErrorResponse{Error: err.Error()})
+			s.fail(c, err)
 			return
 		}
 	}
 
 	if err := client.CreateGroup(req.Name, gid); err != nil {
-		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: err.Error()})
+		s.fail(c, err)
 		return
 	}
 
@@ -119,13 +129,13 @@ func (s *Server) deleteGroup(c *gin.Context) {
 	name := c.Param("name")
 	client, err := s.newClient()
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: err.Error()})
+		s.fail(c, err)
 		return
 	}
 	defer client.Close()
 
 	if err := client.RemoveGroup(name); err != nil {
-		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: err.Error()})
+		s.fail(c, err)
 		return
 	}
 	c.Status(http.StatusNoContent)
@@ -148,20 +158,24 @@ func (s *Server) addGroupMembers(c *gin.Context) {
 	name := c.Param("name")
 	var req GroupMembersRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
+		s.badRequest(c, err)
+		return
+	}
+	if err := validateUIDs(req.UIDs); err != nil {
+		s.badRequest(c, err)
 		return
 	}
 
 	client, err := s.newClient()
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: err.Error()})
+		s.fail(c, err)
 		return
 	}
 	defer client.Close()
 
 	for _, uid := range req.UIDs {
 		if err := client.AddToGroup(uid, name); err != nil {
-			c.JSON(http.StatusInternalServerError, ErrorResponse{Error: err.Error()})
+			s.fail(c, err)
 			return
 		}
 	}
@@ -185,20 +199,24 @@ func (s *Server) removeGroupMembers(c *gin.Context) {
 	name := c.Param("name")
 	var req GroupMembersRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
+		s.badRequest(c, err)
+		return
+	}
+	if err := validateUIDs(req.UIDs); err != nil {
+		s.badRequest(c, err)
 		return
 	}
 
 	client, err := s.newClient()
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: err.Error()})
+		s.fail(c, err)
 		return
 	}
 	defer client.Close()
 
 	for _, uid := range req.UIDs {
 		if err := client.RemoveFromGroup(uid, name); err != nil {
-			c.JSON(http.StatusInternalServerError, ErrorResponse{Error: err.Error()})
+			s.fail(c, err)
 			return
 		}
 	}

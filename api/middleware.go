@@ -1,6 +1,7 @@
 package api
 
 import (
+	"crypto/subtle"
 	"log/slog"
 	"net/http"
 	"time"
@@ -27,6 +28,7 @@ func securityHeaders() gin.HandlerFunc {
 		c.Header("X-Content-Type-Options", "nosniff")
 		c.Header("X-Frame-Options", "DENY")
 		c.Header("Referrer-Policy", "no-referrer")
+		c.Header("Cache-Control", "no-store") // responses can contain generated passwords
 		c.Next()
 	}
 }
@@ -61,11 +63,22 @@ func rateLimiter() gin.HandlerFunc {
 }
 
 func apiKeyAuth(apiKey string) gin.HandlerFunc {
+	want := []byte(apiKey)
 	return func(c *gin.Context) {
-		if c.GetHeader("X-Api-Key") != apiKey {
+		got := []byte(c.GetHeader("X-Api-Key"))
+		// Constant-time comparison so the key cannot be recovered via response timing.
+		if len(want) == 0 || subtle.ConstantTimeCompare(got, want) != 1 {
 			c.AbortWithStatusJSON(http.StatusUnauthorized, ErrorResponse{Error: "invalid or missing API key"})
 			return
 		}
+		c.Next()
+	}
+}
+
+// maxBodySize caps request bodies so a client cannot exhaust memory.
+func maxBodySize(n int64) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, n)
 		c.Next()
 	}
 }

@@ -1,0 +1,44 @@
+# systemd unit for the ldap-admin-tool REST API.
+# Install: see "Running the API in production" in README.md.
+[Unit]
+Description=LDAP Admin Tool REST API
+Documentation=https://github.com/halladj/ldap-admin-tool
+After=network-online.target slapd.service
+Wants=network-online.target
+# Keep retrying if slapd is not up yet at boot.
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=ldap-admin-api
+Group=ldapadmin
+ExecStart=/usr/local/bin/ldap-admin-tool serve
+Restart=on-failure
+RestartSec=5
+
+# Welcome emails go through Postfix's sendmail -> postdrop. The sandboxing options
+# below imply NoNewPrivileges, so postdrop's setgid bit has no effect; membership of
+# the postdrop group lets it write to /var/spool/postfix/maildrop anyway.
+SupplementaryGroups=postdrop
+
+# Hardening
+ProtectSystem=full
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

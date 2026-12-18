@@ -1,15 +1,25 @@
 # LDAP Admin Tool Configuration
-# Place this file at one of:
-#   /etc/ldap-admin-tool/config.yaml
+# Place this file at one of (first found wins):
+#   /etc/ldap-admin-tool/config.yaml   (recommended for the API service; chmod 640, group ldapadmin)
 #   ~/.ldap-admin-tool/config.yaml
 #   ./config.yaml
+# Every key can also be set via environment variable, e.g. LDAP_ADMIN_TOOL_API_KEY.
 
 ldap_server: "ldaps://ldap01.your-domain.org"
 base_dn: "dc=your-domain,dc=org"
 people_ou: "ou=People,dc=your-domain,dc=org"
 group_ou: "ou=group,dc=your-domain,dc=org"
 admin_dn: "cn=admin,dc=your-domain,dc=org"
-admin_pass_file: "/etc/ldap/admin_pass"
-sender_email: "no-replay@your-domain.org"
+admin_pass_file: "/etc/ldap/admin_pass"   # chmod 640, group ldapadmin
+sender_email: "noreply@your-domain.org"
 default_shell: "/bin/bash"
 default_gid: 10008
+
+# --- REST API (ldap-admin-tool serve) ---
+# Generate with: ldap-admin-tool generate-apikey   (min. 32 characters)
+api_key: ""
+# Address to bind. Default 127.0.0.1:8080 (local only). To serve another host,
+# bind the LAN address and restrict the port with a firewall (see README).
+listen: "127.0.0.1:8080"
+# Swagger UI at /swagger/index.html — keep disabled in production.
+enable_swagger: false

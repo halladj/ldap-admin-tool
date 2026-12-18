@@ -22,6 +22,10 @@ type Config struct {
 	MinUIDNumber  int    `mapstructure:"min_uid_number"`
 	MinGIDNumber  int    `mapstructure:"min_gid_number"`
 	APIKey        string `mapstructure:"api_key"`
+	// Listen is the address the API server binds to (host:port).
+	Listen string `mapstructure:"listen"`
+	// EnableSwagger exposes the Swagger UI at /swagger (off by default in production).
+	EnableSwagger bool `mapstructure:"enable_swagger"`
 }
 
 // Build-time injectable defaults (override with -ldflags "-X github.com/halladj/ldap-admin-tool/internal/config.DefaultLDAPServer=...")
@@ -57,6 +61,8 @@ func Load() (*Config, error) {
 	viper.SetDefault("default_gid", 10008)
 	viper.SetDefault("min_uid_number", 10000)
 	viper.SetDefault("min_gid_number", 10000)
+	viper.SetDefault("listen", "127.0.0.1:8080")
+	viper.SetDefault("enable_swagger", false)
 
 	// Environment variables: LDAP_ADMIN_TOOL_LDAP_SERVER, etc.
 	viper.SetEnvPrefix("LDAP_ADMIN_TOOL")
