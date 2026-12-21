@@ -29,12 +29,17 @@ type CreateUserResponse struct {
 // Leave password empty to auto-generate.
 type ChangePasswordRequest struct {
 	Password string `json:"password,omitempty" example:"NewP@ss123!"`
+	// SendEmail emails the new credentials (PDF) to the user's address in LDAP.
+	SendEmail bool `json:"send_email" example:"true"`
 }
 
 // ChangePasswordResponse is returned after a password change.
 // The new password is included only when it was auto-generated.
 type ChangePasswordResponse struct {
-	Password string `json:"password,omitempty"`
+	Password  string `json:"password,omitempty"`
+	EmailSent bool   `json:"email_sent"`
+	// EmailError explains why the email was not sent when send_email was requested.
+	EmailError string `json:"email_error,omitempty"`
 }
 
 // ChangeEmailRequest is the request body for changing a user's email.

@@ -689,12 +689,24 @@ const docTemplate = `{
                 "password": {
                     "type": "string",
                     "example": "NewP@ss123!"
+                },
+                "send_email": {
+                    "description": "SendEmail emails the new credentials (PDF) to the user's address in LDAP.",
+                    "type": "boolean",
+                    "example": true
                 }
             }
         },
         "api.ChangePasswordResponse": {
             "type": "object",
             "properties": {
+                "email_error": {
+                    "description": "EmailError explains why the email was not sent when send_email was requested.",
+                    "type": "string"
+                },
+                "email_sent": {
+                    "type": "boolean"
+                },
                 "password": {
                     "type": "string"
                 }

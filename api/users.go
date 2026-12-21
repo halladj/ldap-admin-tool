@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	ldapclient "github.com/halladj/ldap-admin-tool/internal/ldap"
 	"github.com/halladj/ldap-admin-tool/internal/mail"
 	"github.com/halladj/ldap-admin-tool/internal/password"
 	"github.com/halladj/ldap-admin-tool/internal/pdf"
@@ -269,7 +270,55 @@ func (s *Server) changePassword(c *gin.Context) {
 	if req.Password == "" {
 		resp.Password = newPass
 	}
+	if req.SendEmail {
+		if err := s.sendPasswordResetEmail(client, uid, newPass); err != nil {
+			s.log.Error("failed to send password reset email", "uid", uid, "err", err,
+				"request_id", c.GetString("request_id"))
+			resp.EmailError = "the password was changed, but the email could not be sent"
+			if errors.Is(err, errNoEmail) {
+				resp.EmailError = "the password was changed, but the user has no email address in LDAP"
+			}
+		} else {
+			resp.EmailSent = true
+		}
+	}
+	s.log.Info("password changed", "uid", uid, "email_sent", resp.EmailSent, "request_id", c.GetString("request_id"))
 	c.JSON(http.StatusOK, resp)
+}
+
+var errNoEmail = errors.New("user has no email address")
+
+// sendPasswordResetEmail emails the new credentials PDF to the address stored in LDAP.
+func (s *Server) sendPasswordResetEmail(client *ldapclient.Client, uid, newPass string) error {
+	details, err := client.QueryUser(uid)
+	if err != nil {
+		return err
+	}
+	if details.Email == "" {
+		return errNoEmail
+	}
+	user := types.User{
+		FirstName: details.FirstName,
+		LastName:  details.LastName,
+		UID:       details.UID,
+		Email:     details.Email,
+		Password:  newPass,
+		Groups:    details.Groups,
+	}
+	pdfBytes, err := pdf.Generate(s.cfg, user)
+	if err != nil {
+		return fmt.Errorf("generate PDF: %w", err)
+	}
+	return mail.SendWelcome(mail.WelcomeEmail{
+		From:          s.cfg.SenderEmail,
+		To:            details.Email,
+		FirstName:     details.FirstName,
+		LastName:      details.LastName,
+		UID:           details.UID,
+		PDF:           pdfBytes,
+		Support:       s.cfg.SupportEmail,
+		PasswordReset: true,
+	})
 }
 
 // changeEmail godoc

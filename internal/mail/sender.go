@@ -22,6 +22,9 @@ type WelcomeEmail struct {
 	PDF       []byte
 	// Support is the help contact address; the line is omitted when empty.
 	Support string
+	// PasswordReset sends the "your password was changed" variant instead of
+	// the welcome message (same credentials PDF attached).
+	PasswordReset bool
 }
 
 // SendWelcome sends a welcome email with LDAP credentials and PDF attachment.
@@ -42,9 +45,15 @@ func SendWelcome(e WelcomeEmail) error {
 		}
 		help = "\nFor any help or questions, contact " + e.Support + ".\n"
 	}
+	subject := fmt.Sprintf("Your %s LDAP Account Credentials", domain)
+	intro := fmt.Sprintf("Your LDAP account on %s has been created.", domain)
+	if e.PasswordReset {
+		subject = fmt.Sprintf("Your %s LDAP password has been changed", domain)
+		intro = fmt.Sprintf("The password of your LDAP account on %s has been changed by an administrator.", domain)
+	}
 	body := fmt.Sprintf(`Hello %s %s,
 
-Your LDAP account on %s has been created.
+%s
 
 Your credentials are attached as a PDF document. Please keep them safe.
 
@@ -56,7 +65,7 @@ Please change your password after your first login.
 %s Admin Team
 
 This is an automatically generated email, please do not reply.
-`, e.FirstName, e.LastName, domain, e.UID, help, domain)
+`, e.FirstName, e.LastName, intro, e.UID, help, domain)
 
 	var msg bytes.Buffer
 	mw := multipart.NewWriter(&msg)
@@ -64,7 +73,7 @@ This is an automatically generated email, please do not reply.
 	// Email headers
 	fmt.Fprintf(&msg, "From: %s\r\n", e.From)
 	fmt.Fprintf(&msg, "To: %s\r\n", e.To)
-	fmt.Fprintf(&msg, "Subject: Your %s LDAP Account Credentials\r\n", domain)
+	fmt.Fprintf(&msg, "Subject: %s\r\n", subject)
 	fmt.Fprintf(&msg, "MIME-Version: 1.0\r\n")
 	fmt.Fprintf(&msg, "Content-Type: multipart/mixed; boundary=%s\r\n\r\n", mw.Boundary())
 
